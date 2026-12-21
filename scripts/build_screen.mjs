@@ -32,21 +32,32 @@ const ME_NICK = process.env.SCREEN_ME || 'A-SORN';          // the screen's owne
 const LESSONS = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/screen-lessons.json'), 'utf8'));
 
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
-async function get(url, tries = 3) {
+async function get(url, tries = 4) {
   for (let i = 1; ; i++) {
     try {
-      const r = await fetch(url, { headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'ap127-screen-feed' } });
+      // 30 s cap per attempt so a hung upstream can't stall the run.
+      const r = await fetch(url, { headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'ap127-screen-feed' }, signal: AbortSignal.timeout(30_000) });
       if (!r.ok) throw new Error(url + ' → HTTP ' + r.status);
       return await r.text();
     } catch (e) {
       if (i >= tries) throw e;
-      await new Promise(res => setTimeout(res, 2000 * i));
+      // 5 s, 10 s, 20 s — rides out a ~35 s blip instead of the old ~6 s.
+      await new Promise(res => setTimeout(res, 5000 * 2 ** (i - 1)));
     }
   }
 }
 
 // ── Load the feeds + CMDV2 engine into one sandbox ───────────────────────
-const [feedJs, progressTxt] = await Promise.all([get(FEED_URL), get(PROGRESS_URL)]);
+// An upstream outage is not a bug in this script: keep the last published
+// screen.json (the device labels stale data itself), warn, and exit 0 so the
+// run stays green. The publish step skips when no file was written.
+let feedJs, progressTxt;
+try {
+  [feedJs, progressTxt] = await Promise.all([get(FEED_URL), get(PROGRESS_URL)]);
+} catch (e) {
+  console.log(`::warning::upstream unavailable, keeping the last screen.json: ${e.message}`);
+  process.exit(0);
+}
 const progress = JSON.parse(progressTxt);
 if (!Array.isArray(progress.ap127) || !progress.ap127.length) throw new Error('progress feed has no ap127 students');
 
