@@ -25,21 +25,21 @@ const PROGRESS_SRC = 'https://ap127-data-api.anusorn-tanmetha.workers.dev';
 // which the Worker honours by bypassing both its own 60s edge cache and
 // raw.github's CDN — so this read reflects the latest DB001 push within seconds.
 const NGT_SRC = 'https://ap127-data.anusorn-tanmetha.workers.dev/cache.json';
-const RETRIES = 3, RETRY_DELAY_MS = 15_000;
+const RETRIES = 4, RETRY_DELAY_MS = 15_000;   // waits 15 s, 30 s, 45 s between tries
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function fetchText(url, label) {
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
     try {
-      const r = await fetch(url, { cache: 'no-store', headers: { 'cache-control': 'no-cache' } });
+      const r = await fetch(url, { cache: 'no-store', headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(30_000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const text = await r.text();
       if (!text || text.length < 100) throw new Error(`suspiciously short (${text.length} bytes)`);
       return text;
     } catch (e) {
       console.warn(`[${label}] attempt ${attempt}/${RETRIES} failed: ${e.message}`);
-      if (attempt < RETRIES) await sleep(RETRY_DELAY_MS);
+      if (attempt < RETRIES) await sleep(RETRY_DELAY_MS * attempt);
       else throw new Error(`[${label}] all ${RETRIES} attempts failed: ${e.message}`);
     }
   }

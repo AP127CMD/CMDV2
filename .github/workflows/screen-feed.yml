@@ -39,6 +39,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if [ ! -f "$RUNNER_TEMP/screen.json" ]; then
+            echo "No new screen.json (upstream unavailable), keeping the last published one."
+            exit 0
+          fi
           pub="$RUNNER_TEMP/pub"
           rm -rf "$pub" && mkdir -p "$pub" && cd "$pub"
           git init -q -b screen-data
